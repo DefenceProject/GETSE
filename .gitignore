@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+web/node_modules/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+backend/.env
+web/.env.production
+web/.env.local
+
+# User uploads & runtime certs
+backend/uploads/
+backend/certs/
+
+# Build outputs
+web/dist/
+web/public/*.apk
+*.apk
+build/
+mobile/build/
+mobile/.dart_tool/
+
+# OS & editor files
+.DS_Store
+Thumbs.db

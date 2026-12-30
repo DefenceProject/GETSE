@@ -12,10 +12,17 @@ const protect = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
 
       // Decode token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret_key');
+      const jwtSecret = process.env.JWT_SECRET;
+      if (!jwtSecret && process.env.NODE_ENV === 'production') {
+        throw new Error('JWT_SECRET environment variable is missing in production');
+      }
+      const decoded = jwt.verify(token, jwtSecret || 'fallback_secret_key');
 
       // Get user from the db
-      const { rows } = await db.query('SELECT id, username, email, role FROM users WHERE id = $1', [decoded.id]);
+      const { rows } = await db.query(
+        'SELECT id, username, email, role, avatar_url, bio, is_profile_completed, COALESCE(must_reset_password, FALSE) AS must_reset_password, COALESCE(token_balance, 0)::numeric(12,2) AS token_balance FROM users WHERE id = $1',
+        [decoded.id]
+      );
       
       if (rows.length === 0) {
         res.status(401);

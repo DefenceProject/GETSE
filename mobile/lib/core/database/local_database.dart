@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
@@ -50,6 +51,7 @@ class LocalDatabase {
 
   // Save a book to local storage (after download)
   Future<void> saveDownloadedBook(Map<String, dynamic> book, String localPath) async {
+    if (kIsWeb) return;
     final db = await database;
     await db.insert(
       'downloaded_books',
@@ -68,20 +70,24 @@ class LocalDatabase {
 
   // Get all downloaded books
   Future<List<Map<String, dynamic>>> getDownloadedBooks() async {
+    if (kIsWeb) return [];
     final db = await database;
     return await db.query('downloaded_books', orderBy: 'downloaded_at DESC');
   }
 
   // Check if a book is downloaded
   Future<bool> isBookDownloaded(int bookId) async {
+    if (kIsWeb) return false;
     final db = await database;
     final result = await db.query('downloaded_books', where: 'id = ?', whereArgs: [bookId]);
     return result.isNotEmpty;
   }
 
-  // Save reading progress
+  // Save reading progress (keeps single up-to-date record per book)
   Future<void> saveReadingProgress(int bookId, int currentPage, int totalPages) async {
+    if (kIsWeb) return;
     final db = await database;
+    await db.delete('reading_progress', where: 'book_id = ?', whereArgs: [bookId]);
     await db.insert(
       'reading_progress',
       {
@@ -96,13 +102,35 @@ class LocalDatabase {
 
   // Get reading progress
   Future<Map<String, dynamic>?> getReadingProgress(int bookId) async {
+    if (kIsWeb) return null;
     final db = await database;
-    final result = await db.query('reading_progress', where: 'book_id = ?', whereArgs: [bookId]);
+    final result = await db.query(
+      'reading_progress',
+      where: 'book_id = ?',
+      whereArgs: [bookId],
+      orderBy: 'id DESC',
+    );
     return result.isNotEmpty ? result.first : null;
+  }
+
+  // Get all reading progress records indexed by book_id
+  Future<Map<int, Map<String, dynamic>>> getAllReadingProgress() async {
+    if (kIsWeb) return {};
+    final db = await database;
+    final rows = await db.query('reading_progress', orderBy: 'id DESC');
+    final map = <int, Map<String, dynamic>>{};
+    for (final row in rows) {
+      final bId = row['book_id'] is int ? row['book_id'] as int : int.tryParse('${row['book_id']}');
+      if (bId != null && !map.containsKey(bId)) {
+        map[bId] = row;
+      }
+    }
+    return map;
   }
 
   // Delete downloaded book
   Future<void> deleteDownloadedBook(int bookId) async {
+    if (kIsWeb) return;
     final db = await database;
     await db.delete('downloaded_books', where: 'id = ?', whereArgs: [bookId]);
     await db.delete('reading_progress', where: 'book_id = ?', whereArgs: [bookId]);

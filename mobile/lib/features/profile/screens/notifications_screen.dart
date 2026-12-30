@@ -14,7 +14,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      Provider.of<NotificationProvider>(context, listen: false).fetchNotifications();
+      if (mounted) {
+        Provider.of<NotificationProvider>(context, listen: false).fetchNotifications();
+      }
     });
   }
 
@@ -30,7 +32,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.done_all),
-            tooltip: 'Mark all as read',
+            tooltip: 'Mark All as Read',
             onPressed: () {
               Provider.of<NotificationProvider>(context, listen: false).markAllRead();
             },
@@ -43,39 +45,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             return const Center(child: CircularProgressIndicator(color: primaryColor));
           }
 
-          if (notifProvider.error != null) {
+          if (notifProvider.notifications.isEmpty) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                  const SizedBox(height: 12),
-                  Text('Failed to load notifications'),
-                  ElevatedButton(
-                    onPressed: () => notifProvider.fetchNotifications(),
-                    child: const Text('Retry'),
+                  Icon(Icons.notifications_off_outlined, size: 64, color: Colors.grey.shade400),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No notifications yet',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey.shade600,
+                    ),
                   ),
                 ],
               ),
             );
           }
 
-          if (notifProvider.notifications.isEmpty) {
-            return const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.notifications_off_outlined, size: 64, color: Colors.grey),
-                  SizedBox(height: 12),
-                  Text('No notifications yet', style: TextStyle(color: Colors.grey, fontSize: 16)),
-                ],
-              ),
-            );
-          }
-
           return RefreshIndicator(
-            onRefresh: () => notifProvider.fetchNotifications(),
             color: primaryColor,
+            onRefresh: () => notifProvider.fetchNotifications(),
             child: ListView.builder(
               padding: const EdgeInsets.all(12),
               itemCount: notifProvider.notifications.length,
@@ -87,10 +79,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: notif.isRead ? Colors.white : primaryColor.withOpacity(0.06),
+                      color: notif.isRead ? Colors.white : primaryColor.withValues(alpha: 0.06),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: notif.isRead ? Colors.grey.shade200 : primaryColor.withOpacity(0.3),
+                        color: notif.isRead ? Colors.grey.shade200 : primaryColor.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Row(
@@ -99,7 +91,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: notif.isRead ? Colors.grey.shade100 : primaryColor.withOpacity(0.15),
+                            color: notif.isRead ? Colors.grey.shade100 : primaryColor.withValues(alpha: 0.15),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
@@ -116,23 +108,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               Text(
                                 notif.title,
                                 style: TextStyle(
-                                  fontWeight: notif.isRead ? FontWeight.normal : FontWeight.bold,
                                   fontSize: 15,
+                                  fontWeight: notif.isRead ? FontWeight.normal : FontWeight.bold,
+                                  color: notif.isRead ? Colors.grey.shade800 : Colors.black,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 notif.message,
-                                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.grey.shade600,
+                                  height: 1.3,
+                                ),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                '${notif.createdAt.day}/${notif.createdAt.month}/${notif.createdAt.year}',
-                                style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
+                                notif.createdAt.toString().length > 10 ? notif.createdAt.toString().substring(0, 10) : notif.createdAt.toString(),
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade400),
                               ),
                             ],
                           ),
                         ),
+                        if (!notif.isRead)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: primaryColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
                       ],
                     ),
                   ),

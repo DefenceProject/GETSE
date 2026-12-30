@@ -76,12 +76,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                         'No downloaded books',
                         style: TextStyle(color: Colors.grey.shade600, fontSize: 16),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Download books from your library for offline reading.',
-                        style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
-                        textAlign: TextAlign.center,
-                      ),
                     ],
                   ),
                 )
@@ -103,7 +97,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                           width: 44,
                           height: 56,
                           decoration: BoxDecoration(
-                            color: primaryColor.withOpacity(0.1),
+                            color: primaryColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Icon(Icons.picture_as_pdf, color: primaryColor),

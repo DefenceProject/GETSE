@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!assets/|getse-mobile\\.apk|favicon\\.svg|hero-book\\.jpg).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

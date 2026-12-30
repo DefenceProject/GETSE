@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logAudit } = require('../services/auditService');
 
 // @desc    Purchase a book
 // @route   POST /api/purchases
@@ -13,6 +14,17 @@ const purchaseBook = async (req, res, next) => {
     if (book.rows.length === 0) {
       res.status(404);
       throw new Error('Book not found');
+    }
+
+    const foundBook = book.rows[0];
+    if (foundBook.copyright_status && foundBook.copyright_status !== 'APPROVED') {
+      res.status(403);
+      throw new Error('This book is pending admin approval or has been blocked.');
+    }
+    const price = parseFloat(foundBook.price || 0);
+    if (!foundBook.is_free && price > 0) {
+      res.status(400);
+      throw new Error('Paid books must be purchased with GETSE Tokens via /api/payments/purchase-with-tokens.');
     }
 
     // Check if already purchased
@@ -31,6 +43,16 @@ const purchaseBook = async (req, res, next) => {
       [user_id, book_id]
     );
 
+    await logAudit({
+      section: 'BOOKS',
+      action: 'FREE_BOOK_ADDED_TO_LIBRARY',
+      req,
+      targetType: 'book',
+      targetId: book_id,
+      summary: `${req.user.username} added free book "${foundBook.title}" to library`,
+      metadata: { book_id, title: foundBook.title },
+    });
+
     res.status(201).json({
       message: 'Book purchased successfully',
       purchase: rows[0],
@@ -47,7 +69,12 @@ const getMyLibrary = async (req, res, next) => {
   try {
     const { rows } = await db.query(
       `SELECT b.id, b.title, b.description, b.cover_image_url, b.file_url,
-              b.language, u.username AS author_name, p.purchase_date
+              b.audio_url, b.book_type, b.audio_duration, b.is_free, b.price,
+              b.language, b.published_at, b.eipa_status, b.eipa_reg_number,
+              u.username AS author_name, p.purchase_date,
+              (SELECT COUNT(*)::int FROM purchases p2 WHERE p2.book_id = b.id) AS total_purchases,
+              (SELECT COALESCE(ROUND(AVG(r.rating)::numeric, 1), 0.0) FROM reviews r WHERE r.book_id = b.id) AS avg_rating,
+              (SELECT COUNT(r.id)::int FROM reviews r WHERE r.book_id = b.id) AS review_count
        FROM purchases p
        JOIN books b ON p.book_id = b.id
        JOIN users u ON b.author_id = u.id

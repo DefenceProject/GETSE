@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logAudit } = require('../services/auditService');
 
 // @desc    Get all notifications for logged-in user
 // @route   GET /api/notifications
@@ -72,6 +73,14 @@ const broadcastNotification = async (req, res, next) => {
     for (const user of users) {
       await createNotification(user.id, title, message, type);
     }
+    await logAudit({
+      section: 'ADMIN',
+      action: 'ADMIN_BROADCAST_SENT',
+      req,
+      targetType: 'notification',
+      summary: `${req.user.username} sent broadcast "${title}" (${type}) to ${users.length} users`,
+      metadata: { title, type, recipient_count: users.length },
+    });
     res.json({ message: `Notification sent to ${users.length} users` });
   } catch (error) {
     next(error);

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/localization.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../author/screens/author_dashboard_screen.dart';
 import '../../library/screens/library_screen.dart';
 import 'login_screen.dart';
+import 'reset_password_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -29,7 +31,11 @@ class _SplashScreenState extends State<SplashScreen> {
     if (auth.isLoggedIn) {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const LibraryScreen()),
+        MaterialPageRoute(
+          builder: (_) => auth.mustResetPassword
+              ? const ResetPasswordScreen()
+              : (auth.isAuthor ? const AuthorDashboardScreen() : const LibraryScreen()),
+        ),
       );
     } else {
       Navigator.pushReplacement(
