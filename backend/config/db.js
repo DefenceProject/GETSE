@@ -20,14 +20,184 @@ pool.on('error', (err) => {
   process.exit(-1);
 });
 
-// Safe idempotent schema upgrades for market price cap, 15% tax, pricing columns, and GETSE Token Wallet
+// Safe idempotent full-schema bootstrap + upgrades (safe on both empty Railway DB and existing DBs)
 const readyPromise = (async () => {
   try {
+    // 1. Core enum & tables (non-destructive: IF NOT EXISTS / duplicate_object guard)
+    await pool.query(`
+      DO $$ BEGIN
+        CREATE TYPE user_role AS ENUM ('AUTHOR', 'READER', 'ADMIN');
+      EXCEPTION
+        WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        username VARCHAR(100) UNIQUE NOT NULL,
+        email VARCHAR(100) UNIQUE NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        role user_role DEFAULT 'READER',
+        avatar_url TEXT,
+        bio TEXT,
+        is_profile_completed BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_profile_completed BOOLEAN DEFAULT FALSE`);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS books (
+        id SERIAL PRIMARY KEY,
+        author_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        cover_image_url TEXT,
+        file_url VARCHAR(255) NOT NULL,
+        patent_url VARCHAR(255),
+        price DECIMAL(10, 2) DEFAULT 0.00,
+        language VARCHAR(50) DEFAULT 'Amharic',
+        genre VARCHAR(50),
+        published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS genre VARCHAR(50)`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS audio_url TEXT`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS book_type VARCHAR(20) DEFAULT 'EBOOK'`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS audio_duration INTEGER DEFAULT 0`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS is_free BOOLEAN DEFAULT FALSE`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS copyright_status VARCHAR(30) DEFAULT 'APPROVED'`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS copyright_score DECIMAL(5, 2) DEFAULT 0.00`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS copyright_details JSONB DEFAULT '{}'::jsonb`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64)`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS eipa_reg_number VARCHAR(100)`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS eipa_status VARCHAR(30) DEFAULT 'EIPA_PENDING'`);
+    await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS eipa_doc_url VARCHAR(255)`);
     await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS base_price NUMERIC`);
     await pool.query(`ALTER TABLE books ADD COLUMN IF NOT EXISTS tax_amount NUMERIC DEFAULT 0`);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS purchases (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+        purchase_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, book_id)
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS recommendations (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+        score DECIMAL(5, 4) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS payments (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+        amount DECIMAL(10, 2) NOT NULL,
+        provider VARCHAR(50) NOT NULL,
+        transaction_ref VARCHAR(100) UNIQUE NOT NULL,
+        status VARCHAR(50) DEFAULT 'COMPLETED',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS author_amount NUMERIC(10, 2)`);
+    await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS admin_amount NUMERIC(10, 2)`);
+    await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS payout_status VARCHAR(20) DEFAULT 'SETTLED'`);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        title VARCHAR(255) NOT NULL,
+        message TEXT NOT NULL,
+        type VARCHAR(50) DEFAULT 'info',
+        is_read BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS reviews (
+        id SERIAL PRIMARY KEY,
+        book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        comment TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (book_id, user_id)
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS review_replies (
+        id SERIAL PRIMARY KEY,
+        review_id INTEGER UNIQUE REFERENCES reviews(id) ON DELETE CASCADE,
+        author_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        reply TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS author_payment_settings (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        cbe_account VARCHAR(20),
+        telebirr_phone VARCHAR(15),
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS copyright_reports (
+        id SERIAL PRIMARY KEY,
+        book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+        reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        reason VARCHAR(100) NOT NULL,
+        details TEXT,
+        status VARCHAR(30) DEFAULT 'PENDING',
+        admin_notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        resolved_at TIMESTAMP
+      )
+    `);
+    await pool.query(`ALTER TABLE copyright_reports ADD COLUMN IF NOT EXISTS admin_notes TEXT`);
+    await pool.query(`ALTER TABLE copyright_reports ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP`);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS platform_settings (
+        id SERIAL PRIMARY KEY,
+        cbe_account VARCHAR(60) DEFAULT '1000528841817',
+        cbe_account_name VARCHAR(150) DEFAULT 'GETSE Platform',
+        telebirr_phone VARCHAR(40) DEFAULT '0960595758',
+        telebirr_merchant_name VARCHAR(150) DEFAULT 'GETSE Marketplace',
+        platform_commission_pct NUMERIC(5, 2) DEFAULT 7.00,
+        max_book_price NUMERIC(12, 2) DEFAULT 500.00,
+        tax_rate_pct NUMERIC(5, 2) DEFAULT 15.00,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
     await pool.query(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS max_book_price NUMERIC DEFAULT 500`);
     await pool.query(`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tax_rate_pct NUMERIC DEFAULT 15`);
-    await pool.query(`UPDATE platform_settings SET max_book_price = COALESCE(max_book_price, 500), tax_rate_pct = COALESCE(tax_rate_pct, 15)`);
+    const psCount = await pool.query(`SELECT COUNT(*)::int AS cnt FROM platform_settings`);
+    if (psCount.rows[0].cnt === 0) {
+      await pool.query(`
+        INSERT INTO platform_settings (cbe_account, cbe_account_name, telebirr_phone, telebirr_merchant_name, platform_commission_pct, max_book_price, tax_rate_pct)
+        VALUES ('1000528841817', 'GETSE Platform', '0960595758', 'GETSE Marketplace', 7.00, 500.00, 15.00)
+      `);
+    } else {
+      await pool.query(`UPDATE platform_settings SET max_book_price = COALESCE(max_book_price, 500), tax_rate_pct = COALESCE(tax_rate_pct, 15)`);
+    }
 
     // GETSE Token Wallet schema (1 ETB = 1 GETSE Token)
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS token_balance NUMERIC(12, 2) DEFAULT 0.00`);

@@ -109,7 +109,15 @@ const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 app.use(notFound);
 app.use(errorHandler);
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+// Wait for idempotent schema bootstrap, then start server
+(async () => {
+  try {
+    if (db.ready) await db.ready;
+    console.log('Database schema initialized');
+  } catch (err) {
+    console.error('Database initialization warning:', err.message);
+  }
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
+})();
