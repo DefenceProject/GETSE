@@ -1,17 +1,14 @@
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
+  static const String _envApiUrl = String.fromEnvironment('API_URL');
+
   static String get defaultBaseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:5000/api';
-    } else if (Platform.isAndroid) {
-      return 'http://10.0.2.2:5000/api';
-    } else {
-      return 'http://localhost:5000/api';
+    if (_envApiUrl.isNotEmpty) {
+      return _envApiUrl.replaceFirst(RegExp(r'/+$'), '');
     }
+    return 'https://getse-production.up.railway.app/api';
   }
 
   static String? _cachedCustomBaseUrl;

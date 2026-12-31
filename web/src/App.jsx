@@ -806,7 +806,7 @@ function LoginPage() {
             {/* Quick Action Buttons */}
             <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:20}}>
               <a
-                href="/getse-mobile.apk"
+                href="https://github.com/DefenceProject/GETSE/releases/download/v1.0.0/app-release.apk"
                 className="btn btn-primary"
                 download
                 style={{
@@ -1230,7 +1230,7 @@ function MobileDownloadPage() {
 
         <div style={{display:'flex', gap:14, justifyContent:'center', flexWrap:'wrap'}}>
           <a
-            href="/getse-mobile.apk"
+            href="https://github.com/DefenceProject/GETSE/releases/download/v1.0.0/app-release.apk"
             download
             className="btn btn-white"
             style={{padding:'14px 28px', fontSize:'1rem', fontWeight:700, textDecoration:'none'}}
