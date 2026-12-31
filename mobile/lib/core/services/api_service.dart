@@ -53,7 +53,15 @@ class ApiService {
 
   final Dio _dio;
 
-  ApiService() : _dio = Dio(BaseOptions(baseUrl: defaultBaseUrl)) {
+  ApiService()
+      : _dio = Dio(
+          BaseOptions(
+            baseUrl: defaultBaseUrl,
+            connectTimeout: const Duration(seconds: 20),
+            receiveTimeout: const Duration(seconds: 30),
+            sendTimeout: const Duration(seconds: 20),
+          ),
+        ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -63,10 +71,10 @@ class ApiService {
             options.headers['Authorization'] = 'Bearer $token';
           }
           
-          final customUrl = prefs.getString('custom_base_url');
+          final customUrl = prefs.getString('custom_base_url')?.trim();
           _cachedCustomBaseUrl = customUrl;
           if (customUrl != null && customUrl.isNotEmpty) {
-            options.baseUrl = customUrl;
+            options.baseUrl = customUrl.replaceFirst(RegExp(r'/+$'), '');
           } else {
             options.baseUrl = defaultBaseUrl;
           }

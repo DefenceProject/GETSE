@@ -83,6 +83,9 @@ class AuthProvider with ChangeNotifier {
           e.type == DioExceptionType.connectionError) {
         return 'Cannot connect to server. Please check your internet connection or server IP address settings.';
       }
+      if (e.response == null && e.type == DioExceptionType.unknown) {
+        return 'Network error: could not reach the server. Please check your internet connection.';
+      }
       if (e.response != null && e.response?.data != null) {
         final data = e.response?.data;
         if (data is Map) {
