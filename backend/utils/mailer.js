@@ -3,8 +3,9 @@ const net = require('net');
 const axios = require('axios');
 
 /**
- * Send OTP via Resend HTTPS API (if RESEND_API_KEY is set), lightweight raw SMTP (if SMTP_HOST/USER/PASS set),
- * or fallback cleanly to console logging in development when no email provider is configured.
+ * Send OTP via Google Apps Script HTTPS webhook (if GMAIL_SCRIPT_URL is set),
+ * Brevo HTTPS API (if BREVO_API_KEY is set), Resend HTTPS API (if RESEND_API_KEY is set),
+ * lightweight raw SMTP (if SMTP_HOST/USER/PASS set), or fallback to console logging in development.
  */
 const sendOtpEmail = async ({ to, username, otpCode, purpose = 'REGISTER' }) => {
   const isForgotLogin = purpose === 'FORGOT_LOGIN';
@@ -27,6 +28,92 @@ const sendOtpEmail = async ({ to, username, otpCode, purpose = 'REGISTER' }) => 
 
   let providerConfigured = false;
   let mailError = null;
+
+  // -1. Google Apps Script Web App (sends from your Gmail over HTTPS port 443 — free, no domain, no SMS)
+  const gmailScriptUrl = (process.env.GMAIL_SCRIPT_URL || '').trim();
+  if (gmailScriptUrl) {
+    providerConfigured = true;
+    try {
+      const scriptRes = await axios.post(
+        gmailScriptUrl,
+        {
+          secret: (process.env.GMAIL_SCRIPT_SECRET || '').trim(),
+          to,
+          subject,
+          textBody,
+          htmlBody,
+          senderName: (process.env.MAIL_FROM_NAME || 'GETSE').trim(),
+        },
+        {
+          headers: { 'Content-Type': 'application/json' },
+          timeout: 15000,
+          maxRedirects: 5,
+        }
+      );
+      const data = scriptRes.data;
+      if (typeof data === 'object' && data !== null && data.ok === true) {
+        console.log(`[GETSE GMAIL SCRIPT] OTP email sent to ${to}`);
+        return { sent: true, channel: 'gmail_script' };
+      }
+      const errMsg = (typeof data === 'object' && data?.error)
+        ? data.error
+        : 'Unexpected response from Gmail script (make sure access is set to "Anyone" and GMAIL_SCRIPT_SECRET matches).';
+      console.error('[GETSE GMAIL SCRIPT ERROR]', errMsg);
+      mailError = errMsg;
+    } catch (err) {
+      const errMsg = err.response?.data?.error || err.message;
+      console.error('[GETSE GMAIL SCRIPT ERROR]', err.response?.status || '', errMsg);
+      mailError = errMsg;
+    }
+  }
+
+  // 0. Brevo HTTP API (sends to any recipient on free tier over HTTPS port 443 — no custom domain required)
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  if (brevoKey) {
+    providerConfigured = true;
+    const rawMailFrom = (process.env.MAIL_FROM || '').trim();
+    const angleMatch = rawMailFrom.match(/<([^>]+)>/);
+    const senderEmail = (
+      process.env.BREVO_SENDER_EMAIL ||
+      (angleMatch ? angleMatch[1] : rawMailFrom) ||
+      process.env.SMTP_USER ||
+      process.env.ADMIN_EMAIL ||
+      ''
+    ).trim();
+    const senderName = (process.env.BREVO_SENDER_NAME || 'GETSE').trim();
+
+    if (!senderEmail) {
+      mailError = 'Set BREVO_SENDER_EMAIL (your verified sender email in Brevo) in environment variables.';
+      console.error('[GETSE BREVO CONFIG ERROR]', mailError);
+    } else {
+      try {
+        const brevoRes = await axios.post(
+          'https://api.brevo.com/v3/smtp/email',
+          {
+            sender: { name: senderName, email: senderEmail },
+            to: [{ email: to, name: safeName }],
+            subject,
+            htmlContent: htmlBody,
+            textContent: textBody,
+          },
+          {
+            headers: {
+              'api-key': brevoKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            timeout: 10000,
+          }
+        );
+        console.log(`[GETSE BREVO] OTP email sent to ${to} (messageId: ${brevoRes.data?.messageId || 'ok'})`);
+        return { sent: true, channel: 'brevo' };
+      } catch (err) {
+        const errMsg = err.response?.data?.message || err.message;
+        console.error('[GETSE BREVO ERROR]', err.response?.status || '', err.response?.data || err.message);
+        mailError = errMsg;
+      }
+    }
+  }
 
   // 1. Resend HTTP API
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
