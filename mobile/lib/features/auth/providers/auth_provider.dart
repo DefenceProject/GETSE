@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dio/dio.dart';
+import '../../../core/database/local_database.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/drm_cache_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final ApiService _api = ApiService();
@@ -38,12 +40,27 @@ class AuthProvider with ChangeNotifier {
     final savedToken = prefs.getString('token');
     if (savedToken != null) {
       _token = savedToken;
+      final cachedUserRaw = prefs.getString('cached_user');
+      if (cachedUserRaw != null && cachedUserRaw.isNotEmpty) {
+        try {
+          _user = Map<String, dynamic>.from(json.decode(cachedUserRaw) as Map);
+        } catch (_) {}
+      }
       try {
         _user = await _api.getMe();
+        await prefs.setString('cached_user', json.encode(_user));
         notifyListeners();
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        if (status == 401 || status == 403) {
+          _token = null;
+          _user = null;
+          await prefs.remove('token');
+          await prefs.remove('cached_user');
+        }
+        // On network/offline errors, keep saved token & cached user so offline reading works.
       } catch (_) {
-        _token = null;
-        await prefs.remove('token');
+        // Keep saved session if offline/unexpected non-auth error.
       }
     }
     notifyListeners();
@@ -123,6 +140,7 @@ class AuthProvider with ChangeNotifier {
       };
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', _token!);
+      await prefs.setString('cached_user', json.encode(_user));
       _isLoading = false;
       notifyListeners();
       return true;
@@ -167,6 +185,7 @@ class AuthProvider with ChangeNotifier {
       };
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', _token!);
+      await prefs.setString('cached_user', json.encode(_user));
       _isLoading = false;
       notifyListeners();
       return true;
@@ -212,6 +231,7 @@ class AuthProvider with ChangeNotifier {
       };
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', _token!);
+      await prefs.setString('cached_user', json.encode(_user));
       _isLoading = false;
       notifyListeners();
       return true;
@@ -268,6 +288,9 @@ class AuthProvider with ChangeNotifier {
     _user = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('token');
+    await prefs.remove('cached_user');
+    await LocalDatabase().deleteAllDrmCachedBooks();
+    await DrmCacheService().clearAllDrmCacheFiles();
     notifyListeners();
   }
 }

@@ -634,17 +634,54 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
                         ),
                       ] else if (isOwned && !ownedBook.canDownload) ...[
                         const SizedBox(width: 10),
-                        Tooltip(
-                          message: 'Paid books cannot be downloaded, screenshotted, or screen recorded',
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.shade50,
+                        IconButton.filled(
+                          tooltip: ownedBook.isDownloaded && ownedBook.isDrmEncrypted
+                              ? 'Saved encrypted for offline reading (no PDF export, no capture)'
+                              : 'Save encrypted offline copy (no PDF export, no capture)',
+                          style: IconButton.styleFrom(
+                            backgroundColor: ownedBook.isDownloaded && ownedBook.isDrmEncrypted
+                                ? primaryGreen.withValues(alpha: 0.12)
+                                : Colors.amber.shade50,
+                            foregroundColor: ownedBook.isDownloaded && ownedBook.isDrmEncrypted
+                                ? primaryGreen
+                                : Colors.amber.shade900,
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.amber.shade300),
+                              side: BorderSide(
+                                color: ownedBook.isDownloaded && ownedBook.isDrmEncrypted
+                                    ? primaryGreen.withValues(alpha: 0.35)
+                                    : Colors.amber.shade300,
+                              ),
                             ),
-                            child: Icon(Icons.lock_outline, color: Colors.amber.shade800, size: 22),
+                            padding: const EdgeInsets.all(14),
                           ),
+                          icon: Icon(
+                            ownedBook.isDownloaded && ownedBook.isDrmEncrypted
+                                ? Icons.offline_pin
+                                : Icons.lock_outline,
+                          ),
+                          onPressed: (ownedBook.isDownloaded && ownedBook.isDrmEncrypted) || isDownloading
+                              ? null
+                              : () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final saved = await libraryProvider.cachePaidBookOffline(ownedBook);
+                                  if (!context.mounted) return;
+                                  if (saved != null) {
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Encrypted offline copy saved (protected from export & screenshots).'),
+                                        backgroundColor: Color(0xFF006400),
+                                      ),
+                                    );
+                                  } else {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(libraryProvider.error ?? 'Could not save encrypted offline copy.'),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                  }
+                                },
                         ),
                       ],
                     ],

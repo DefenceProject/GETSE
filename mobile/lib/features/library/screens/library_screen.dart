@@ -108,11 +108,14 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
 
     final isPaidBook = !book.canDownload;
     final messenger = ScaffoldMessenger.of(context);
+    final loadingMsg = isPaidBook
+        ? (book.isDownloaded && book.isDrmEncrypted
+            ? 'Opening protected offline copy...'
+            : 'Opening protected stream & caching encrypted offline copy...')
+        : 'Preparing free book for offline reading...';
     messenger.showSnackBar(
       SnackBar(
-        content: Text(isPaidBook
-            ? 'Opening protected stream (no download / no capture)...'
-            : 'Preparing free book for offline reading...'),
+        content: Text(loadingMsg),
         backgroundColor: AppTheme.primaryColor,
         duration: const Duration(seconds: 2),
       ),
@@ -1408,14 +1411,14 @@ class _MyBooksTab extends StatelessWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (library.error != null)
+                    if (library.offlineNotice != null)
                       Container(
                         color: Colors.amber[100],
                         padding: const EdgeInsets.all(8),
                         child: Row(children: [
                           const Icon(Icons.wifi_off, size: 16),
                           const SizedBox(width: 8),
-                          Expanded(child: Text(library.error!, style: const TextStyle(fontSize: 12))),
+                          Expanded(child: Text(library.offlineNotice!, style: const TextStyle(fontSize: 12))),
                         ]),
                       ),
                     Padding(
@@ -1513,12 +1516,19 @@ class _BookCard extends StatelessWidget {
                           color: Colors.black.withValues(alpha: 0.65),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.offline_pin, size: 11, color: AppTheme.secondaryColor),
-                            SizedBox(width: 3),
-                            Text('Offline', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                            Icon(
+                              book.isDrmEncrypted ? Icons.verified_user_outlined : Icons.offline_pin,
+                              size: 11,
+                              color: AppTheme.secondaryColor,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              book.isDrmEncrypted ? 'Offline • DRM' : 'Offline',
+                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
                           ],
                         ),
                       ),

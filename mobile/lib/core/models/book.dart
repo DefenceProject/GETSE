@@ -9,7 +9,8 @@ class Book {
   final String coverImageUrl;
   final String bookUrl; // URL to download the PDF
   final bool isDownloaded;
-  final String? localPath; // Path where the PDF is stored locally
+  final bool isDrmEncrypted;
+  final String? localPath; // Path where the PDF (or encrypted .gdrm cache) is stored locally
   final String? eipaStatus;
   final String? eipaRegNumber;
   final double? price;
@@ -23,6 +24,7 @@ class Book {
   final String? recommendationReason;
 
   bool get canDownload => isFree || (price ?? 0) <= 0;
+  bool get isAvailableOffline => isDownloaded && localPath != null && localPath!.isNotEmpty;
 
   Book({
     required this.id,
@@ -35,6 +37,7 @@ class Book {
     required this.coverImageUrl,
     required this.bookUrl,
     this.isDownloaded = false,
+    this.isDrmEncrypted = false,
     this.localPath,
     this.eipaStatus,
     this.eipaRegNumber,
@@ -87,6 +90,7 @@ class Book {
     String? coverImageUrl,
     String? bookUrl,
     bool? isDownloaded,
+    bool? isDrmEncrypted,
     String? localPath,
     String? eipaStatus,
     String? eipaRegNumber,
@@ -111,6 +115,7 @@ class Book {
       coverImageUrl: coverImageUrl ?? this.coverImageUrl,
       bookUrl: bookUrl ?? this.bookUrl,
       isDownloaded: isDownloaded ?? this.isDownloaded,
+      isDrmEncrypted: isDrmEncrypted ?? this.isDrmEncrypted,
       localPath: localPath ?? this.localPath,
       eipaStatus: eipaStatus ?? this.eipaStatus,
       eipaRegNumber: eipaRegNumber ?? this.eipaRegNumber,

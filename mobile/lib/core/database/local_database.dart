@@ -21,7 +21,7 @@ class LocalDatabase {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE IF NOT EXISTS downloaded_books (
@@ -32,6 +32,10 @@ class LocalDatabase {
             cover_image_url TEXT,
             local_pdf_path TEXT NOT NULL,
             language TEXT,
+            is_drm_encrypted INTEGER DEFAULT 0,
+            is_free INTEGER DEFAULT 1,
+            price REAL DEFAULT 0,
+            owner_user_id TEXT,
             downloaded_at TEXT DEFAULT CURRENT_TIMESTAMP
           )
         ''');
@@ -46,11 +50,36 @@ class LocalDatabase {
           )
         ''');
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          final columns = await db.rawQuery('PRAGMA table_info(downloaded_books)');
+          final existingNames = columns.map((c) => c['name']?.toString()).toSet();
+          if (!existingNames.contains('is_drm_encrypted')) {
+            await db.execute('ALTER TABLE downloaded_books ADD COLUMN is_drm_encrypted INTEGER DEFAULT 0');
+          }
+          if (!existingNames.contains('is_free')) {
+            await db.execute('ALTER TABLE downloaded_books ADD COLUMN is_free INTEGER DEFAULT 1');
+          }
+          if (!existingNames.contains('price')) {
+            await db.execute('ALTER TABLE downloaded_books ADD COLUMN price REAL DEFAULT 0');
+          }
+          if (!existingNames.contains('owner_user_id')) {
+            await db.execute('ALTER TABLE downloaded_books ADD COLUMN owner_user_id TEXT');
+          }
+        }
+      },
     );
   }
 
-  // Save a book to local storage (after download)
-  Future<void> saveDownloadedBook(Map<String, dynamic> book, String localPath) async {
+  // Save a book to local storage (after download or encrypted DRM caching)
+  Future<void> saveDownloadedBook(
+    Map<String, dynamic> book,
+    String localPath, {
+    bool isDrmEncrypted = false,
+    bool isFree = true,
+    double price = 0.0,
+    String? ownerUserId,
+  }) async {
     if (kIsWeb) return;
     final db = await database;
     await db.insert(
@@ -63,9 +92,27 @@ class LocalDatabase {
         'cover_image_url': book['cover_image_url'],
         'local_pdf_path': localPath,
         'language': book['language'],
+        'is_drm_encrypted': isDrmEncrypted ? 1 : 0,
+        'is_free': isFree ? 1 : 0,
+        'price': price,
+        'owner_user_id': ownerUserId,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  // Delete only DRM-cached paid books (used on logout so another account can't access them)
+  Future<void> deleteAllDrmCachedBooks() async {
+    if (kIsWeb) return;
+    final db = await database;
+    await db.delete('downloaded_books', where: 'is_drm_encrypted = 1');
+  }
+
+  // Delete a cached/downloaded book entry while keeping reading progress
+  Future<void> deleteOfflineEntryOnly(int bookId) async {
+    if (kIsWeb) return;
+    final db = await database;
+    await db.delete('downloaded_books', where: 'id = ?', whereArgs: [bookId]);
   }
 
   // Get all downloaded books
